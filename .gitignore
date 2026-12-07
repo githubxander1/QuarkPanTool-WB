@@ -1,0 +1,24 @@
+# 登录态/凭证——绝不入库
+_probe_out/
+*.cookie
+*.cookies
+quark_cookies.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 本地下载/临时文件
+*.tmp
+*.part
+upload_tmp_*
+.DS_Store
+Thumbs.db
+
+# 编辑器
+.idea/
+.vscode/
+*.swp

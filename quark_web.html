@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>夸克网盘 · 文件管理</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#fff; --ink:#1d2129; --sub:#86909c; --line:#e5e6eb;
+    --accent:#165dff; --accent-soft:#e8f3ff; --danger:#f53f3f; --danger-soft:#fff2f0;
+    --ok:#00b42a; --warn:#ff7d00; --radius:10px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.5 -apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;
+       background:var(--bg);color:var(--ink)}
+  .top{background:var(--card);border-bottom:1px solid var(--line);padding:14px 22px;
+       display:flex;align-items:center;gap:16px;position:sticky;top:0;z-index:20}
+  .top h1{margin:0;font-size:17px;font-weight:600;white-space:nowrap}
+  .top .sp{flex:1}
+  .btn{border:1px solid var(--line);background:var(--card);color:var(--ink);
+       padding:6px 13px;border-radius:6px;cursor:pointer;font-size:13px;white-space:nowrap}
+  .btn:hover{border-color:var(--accent);color:var(--accent)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{opacity:.9;color:#fff}
+  .btn.danger{color:var(--danger);border-color:#ffcdc9}
+  .btn.danger:hover{background:var(--danger-soft);border-color:var(--danger);color:var(--danger)}
+  .btn.danger-solid{background:var(--danger);border-color:var(--danger);color:#fff}
+  .btn.danger-solid:hover{opacity:.9;color:#fff}
+  .btn.mini{padding:3px 8px;font-size:12px}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .wrap{max-width:1240px;margin:0 auto;padding:20px 22px 60px}
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:15px 17px}
+  .card .k{color:var(--sub);font-size:12px}
+  .card .v{font-size:23px;font-weight:600;margin-top:5px;font-variant-numeric:tabular-nums}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);margin-bottom:16px}
+  .panel-h{padding:13px 17px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .panel-h h2{margin:0;font-size:14px;font-weight:600}
+  .panel-b{padding:14px 17px}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  input[type=text],select{border:1px solid var(--line);border-radius:6px;padding:7px 10px;font-size:13px;
+       background:#fff;color:var(--ink);outline:none}
+  input[type=text]:focus,select:focus{border-color:var(--accent)}
+  #q{width:250px}
+  .seg{display:flex;gap:0;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .seg button{border:0;background:#fff;padding:7px 12px;cursor:pointer;font-size:13px;color:var(--sub)}
+  .seg button.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+  .tip{color:var(--sub);font-size:12px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;color:var(--sub);font-weight:500;padding:9px 10px;border-bottom:1px solid var(--line);
+     cursor:pointer;user-select:none;white-space:nowrap}
+  th:hover{color:var(--accent)}
+  td{padding:9px 10px;border-bottom:1px solid #f2f3f5;vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  tr:hover td{background:#fafbfc}
+  .name{font-weight:500;word-break:break-all}
+  .path{color:var(--sub);font-size:12px;word-break:break-all}
+  .muted{color:var(--sub)}
+  .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .ext{display:inline-block;padding:1px 6px;border-radius:4px;background:#f2f3f5;color:var(--sub);font-size:11px}
+  .crumb{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}
+  .crumb a{color:var(--accent);cursor:pointer;text-decoration:none}
+  .crumb a:hover{text-decoration:underline}
+  .dup{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+  .dup .h{font-weight:600;margin-bottom:6px}
+  .dup .row{display:flex;justify-content:space-between;gap:10px;padding:3px 0;color:var(--sub);font-size:12px}
+  .bar{height:6px;background:#f2f3f5;border-radius:3px;overflow:hidden;margin-top:4px}
+  .bar>i{display:block;height:100%;background:var(--accent)}
+  .empty{padding:30px;text-align:center;color:var(--sub)}
+  .alert{padding:11px 14px;border-radius:8px;margin-bottom:14px;font-size:13px;line-height:1.7}
+  .alert.err{background:var(--danger-soft);border:1px solid #ffccc7;color:#a8071a}
+  .alert.info{background:var(--accent-soft);border:1px solid #bedaff;color:#1d3f8f}
+  .alert.warn{background:#fff7e8;border:1px solid #ffd591;color:#874d00}
+  code{background:#f2f3f5;padding:1px 5px;border-radius:4px;font-size:12px}
+  .foot{color:var(--sub);font-size:12px;margin-top:18px;line-height:1.8}
+  .rowbtns{display:flex;gap:5px;justify-content:flex-end;flex-wrap:wrap}
+  .tag{display:inline-block;padding:1px 7px;border-radius:4px;font-size:11px;margin-left:6px}
+  .tag.ok{background:#e8ffea;color:var(--ok)}
+  .tag.err{background:var(--danger-soft);color:var(--danger)}
+  /* 模态框 */
+  .mask{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;
+        align-items:center;justify-content:center;z-index:100;padding:20px}
+  .mask.show{display:flex}
+  .modal{background:#fff;border-radius:12px;max-width:640px;width:100%;max-height:85vh;overflow:auto;
+         box-shadow:0 12px 48px rgba(0,0,0,.2)}
+  .modal-h{padding:18px 22px;border-bottom:1px solid var(--line);font-size:16px;font-weight:600}
+  .modal-b{padding:20px 22px}
+  .modal-f{padding:14px 22px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px}
+  .modal .warnbox{background:#fff7e8;border:1px solid #ffd591;color:#874d00;
+                  padding:12px 14px;border-radius:8px;margin-bottom:14px;line-height:1.7}
+  .filelist{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 12px;
+            background:#fafbfc;font-size:12px;margin-bottom:12px}
+  .filelist div{padding:3px 0;word-break:break-all}
+  .field{margin-bottom:14px}
+  .field label{display:block;color:var(--sub);font-size:12px;margin-bottom:5px}
+  .field input,.field select{width:100%}
+  @media(max-width:800px){.cards{grid-template-columns:repeat(2,1fr)}#q{width:100%}}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>夸克网盘 · 文件管理</h1>
+  <span class="tip" id="status">连接中…</span>
+  <span class="sp"></span>
+  <button class="btn" id="btnRefresh">刷新清单</button>
+  <button class="btn" id="btnExport">导出 CSV</button>
+</div>
+
+<div class="wrap">
+  <div id="alertBox"></div>
+
+  <div class="cards" id="cards"></div>
+
+  <div class="panel">
+    <div class="panel-h">
+      <h2>文件浏览</h2>
+      <div class="crumb" id="crumb"></div>
+      <span class="sp"></span>
+      <button class="btn mini" id="btnMkdir">+ 新建文件夹</button>
+      <button class="btn mini" id="btnUpload">↑ 上传文件</button>
+    </div>
+    <div class="panel-b">
+      <div class="toolbar" style="margin-bottom:12px">
+        <input type="text" id="q" placeholder="搜索文件名 / 路径…">
+        <select id="type"><option value="">全部类型</option></select>
+        <div class="seg" id="sortSeg">
+          <button data-s="size" class="on">按大小</button>
+          <button data-s="name">按名称</button>
+          <button data-s="mtime">按时间</button>
+        </div>
+        <span class="tip" id="cnt"></span>
+      </div>
+      <table>
+        <thead><tr>
+          <th style="width:34px"><input type="checkbox" id="allSel" title="全选当前页"></th>
+          <th>文件名</th><th style="width:90px" class="num">大小</th>
+          <th style="width:100px">修改时间</th><th style="width:230px"></th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+      <div class="rowbtns" style="margin-top:12px">
+        <button class="btn" id="btnDlSel" disabled>下载选中</button>
+        <button class="btn" id="btnCopySel" disabled>复制选中链接</button>
+        <button class="btn danger" id="btnMoveSel" disabled>移动到…</button>
+        <button class="btn danger" id="btnDelSel" disabled>删除选中</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-h">
+      <h2>回收站</h2>
+      <span class="tip">软删除的文件在这里；彻底删除不可恢复</span>
+      <span class="sp"></span>
+      <button class="btn mini" id="btnRecycle">查看回收站</button>
+    </div>
+    <div class="panel-b" id="recycle"><div class="empty">点「查看回收站」加载</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-h">
+      <h2>操作日志</h2>
+      <span class="tip">所有写操作都留痕，存于 _probe_out/manage_log.jsonl</span>
+      <span class="sp"></span>
+      <button class="btn mini" id="btnLog">查看日志</button>
+    </div>
+    <div class="panel-b" id="logbox"><div class="empty">点「查看日志」加载</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-h">
+      <h2>重复文件</h2>
+      <span class="tip">按「文件名 + 大小」判定，只标记不删除</span>
+    </div>
+    <div class="panel-b" id="dups"></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-h"><h2>空间占用</h2></div>
+    <div class="panel-b" id="exts"></div>
+  </div>
+
+  <div class="foot">
+    数据来自你自己的夸克账号，通过本地后端用浏览器登录态读取；文件下载走本地代理，不上传任何数据。<br>
+    限速由夸克账号等级决定，本工具不绕限速。Cookie 过期时点「刷新清单」会提示重新获取。<br>
+    <b>所有管理操作都需要二次确认，且全部记入操作日志。</b>
+  </div>
+</div>
+
+<!-- 通用确认模态框 -->
+<div class="mask" id="mask">
+  <div class="modal">
+    <div class="modal-h" id="mTitle">确认操作</div>
+    <div class="modal-b" id="mBody"></div>
+    <div class="modal-f">
+      <button class="btn" id="mCancel">取消</button>
+      <button class="btn danger-solid" id="mOk">确认</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let DATA=[], STATS=null, DUPS=[], FILTER={q:'',type:'',sort:'size',dir:''};
+let _confirmCb=null;
+const $=s=>document.querySelector(s);
+const fmtSize=n=>{n=+n||0;if(n<1024)return n+' B';const u=['KB','MB','GB','TB'];let i=-1;
+  while(n>=1024&&i<u.length-1){n/=1024;i++}return n.toFixed(n<10?2:1)+' '+u[i]};
+const fmtTime=t=>{if(!t)return '-';const d=new Date(+t);return isNaN(d)?'-':d.toLocaleDateString('zh-CN')};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function alertBox(type,html){$('#alertBox').innerHTML=`<div class="alert ${type}">${html}</div>`}
+function toast(msg,type='info'){
+  alertBox(type,esc(msg));
+  setTimeout(()=>{if($('#alertBox .alert')&&$('#alertBox .alert').textContent.includes(msg.slice(0,10)))
+    $('#alertBox').innerHTML=''},4000);
+}
+async function api(path,opt){
+  const r=await fetch(path,opt);const j=await r.json();
+  if(j&&j.ok===false)throw j;return j;
+}
+async function post(path,body){
+  return api(path,{method:'POST',headers:{'Content-Type':'application/json'},
+                   body:JSON.stringify(body||{})});
+}
+function confirmBox(title,html,cb,danger=true){
+  _confirmCb=cb;
+  $('#mTitle').textContent=title;$('#mBody').innerHTML=html;
+  $('#mOk').className=danger?'btn danger-solid':'btn primary';
+  $('#mOk').textContent=danger?'确认执行':'确认';
+  $('#mask').classList.add('show');
+}
+$('#mCancel').onclick=()=>{$('#mask').classList.remove('show');_confirmCb=null};
+$('#mask').onclick=e=>{if(e.target===$('#mask'))$('#mCancel').onclick()};
+$('#mOk').onclick=async()=>{
+  const cb=_confirmCb;$('#mCancel').onclick();
+  if(cb)try{await cb()}catch(e){toast('操作失败：'+(e.error||e.message||e),'err')}
+};
+
+async function load(refresh){
+  $('#status').textContent='读取中…';
+  try{
+    const d=await api('/api/scan'+(refresh?'?refresh=1':''));
+    DATA=d.items;STATS=d.stats;DUPS=d.dups;
+    $('#status').textContent=`共 ${d.count} 项 · 本地读取`;
+    $('#alertBox').innerHTML='';
+    renderCards();renderTypes();renderDups();renderExts();renderCrumb();render();
+  }catch(e){
+    if(e.expired){
+      alertBox('err','❌ 登录态失效。请用 Edge 打开 <code>pan.quark.cn</code> 确认已登录，'+
+        '然后重新抓 Cookie（见 README.md），再点「刷新清单」。');
+    }else alertBox('err','读取失败：'+esc(e.error||e.message||e)+
+      (DATA.length?'（已保留上次数据）':'')+'。可点「刷新清单」重试。');
+    $('#status').textContent=DATA.length?`${DATA.length} 项 · 缓存`:'读取失败';
+    if(DATA.length){renderCards();renderTypes();renderDups();renderExts();renderCrumb();render()}
+  }
+}
+
+function renderCards(){
+  const d=DUPS.reduce((a,g)=>a+(g.length-1)*g[0].size,0);
+  $('#cards').innerHTML=[
+    ['文件数',STATS.file_count.toLocaleString()],
+    ['目录数',STATS.dir_count.toLocaleString()],
+    ['总占用',fmtSize(STATS.total_size)],
+    ['重复可省',fmtSize(d)],
+  ].map(([k,v])=>`<div class="card"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+}
+function renderTypes(){
+  const sel=$('#type'),cur=sel.value;
+  sel.innerHTML='<option value="">全部类型</option>'+STATS.by_ext.map(e=>
+    `<option value="${esc(e.ext)}">${esc(e.ext)} (${e.count})</option>`).join('');
+  sel.value=cur;
+}
+function renderDups(){
+  if(!DUPS.length){$('#dups').innerHTML='<div class="empty">没有发现重复文件 ✅</div>';return}
+  $('#dups').innerHTML=DUPS.slice(0,20).map(g=>`
+    <div class="dup">
+      <div class="h">${esc(g[0].name)} · ${g.length} 份 · 每份 ${fmtSize(g[0].size)}</div>
+      ${g.map(x=>`<div class="row"><span>${esc(x.path)}</span><span>${fmtTime(x.mtime)}</span></div>`).join('')}
+    </div>`).join('')+(DUPS.length>20?`<div class="tip">还有 ${DUPS.length-20} 组…</div>`:'');
+}
+function renderExts(){
+  const max=STATS.by_ext[0]?STATS.by_ext[0].size:1;
+  $('#exts').innerHTML=STATS.by_ext.slice(0,12).map(e=>`
+    <div style="margin-bottom:9px">
+      <div style="display:flex;justify-content:space-between">
+        <span><span class="ext">${esc(e.ext)}</span> ${e.count} 个</span>
+        <span class="muted">${fmtSize(e.size)}</span></div>
+      <div class="bar"><i style="width:${(e.size/max*100).toFixed(1)}%"></i></div>
+    </div>`).join('');
+}
+function renderCrumb(){
+  if(!FILTER.dir){$('#crumb').innerHTML='<span class="muted">全部目录</span>';return}
+  const parts=FILTER.dir.split('/').filter(Boolean);let acc='';
+  $('#crumb').innerHTML='<a data-p="">全部</a>'+parts.map(p=>{
+    acc+='/'+p;return ' / <a data-p="'+esc(acc)+'">'+esc(p)+'</a>'}).join('');
+  $('#crumb').querySelectorAll('a').forEach(a=>a.onclick=()=>{
+    FILTER.dir=a.dataset.p;renderCrumb();render()});
+}
+function curItems(){
+  let a;
+  if(!FILTER.dir) a=DATA.filter(x=>x.pdir==='0');
+  else{
+    a=DATA.filter(x=>!x.dir&&x.path.startsWith(FILTER.dir+'/')&&
+      x.path.slice(FILTER.dir.length+1).indexOf('/')<0);
+    const inner=new Set(a.map(x=>x.pdir));
+    a=a.concat(DATA.filter(x=>x.dir&&!inner.has(x.fid)&&
+      (DATA.find(p=>p.fid===x.pdir)||{}).path===FILTER.dir));
+  }
+  if(FILTER.q){const q=FILTER.q.toLowerCase();a=a.filter(x=>x.path.toLowerCase().includes(q))}
+  if(FILTER.type)a=a.filter(x=>x.ext===FILTER.type);
+  const s=FILTER.sort;
+  a.sort((x,y)=>s==='size'?(y.size-x.size):s==='name'?x.name.localeCompare(y.name):(y.mtime-x.mtime));
+  return a;
+}
+function render(){
+  const a=curItems();$('#cnt').textContent=`${a.length} 项`;
+  $('#tbody').innerHTML=a.length?a.map(x=>{
+    const isd=x.dir;
+    return `<tr>
+      <td>${isd?'':`<input type="checkbox" class="sel" data-fid="${x.fid}" data-name="${esc(x.name)}">`}</td>
+      <td><div class="name">${isd?'📁 ':'📄 '}${isd?`<a style="cursor:pointer;color:var(--accent)" data-open="${esc(x.path)}">${esc(x.name)}</a>`:esc(x.name)}</div>
+          ${isd?'':`<div class="path">${esc(x.path)}</div>`}</td>
+      <td class="num">${isd?'<span class="muted">—</span>':fmtSize(x.size)}</td>
+      <td class="muted">${fmtTime(x.mtime)}</td>
+      <td><div class="rowbtns">
+        ${isd?'':`<a class="btn mini" href="/api/proxy?fid=${encodeURIComponent(x.fid)}" target="_blank">下载</a>
+        <button class="btn mini" data-url="${x.fid}">链接</button>`}
+        <button class="btn mini" data-rename="${x.fid}" data-old="${esc(x.name)}">重命名</button>
+        <button class="btn mini danger" data-del="${x.fid}" data-name="${esc(x.name)}" data-size="${x.size}">删除</button>
+      </div></td></tr>`}).join(''):'<tr><td colspan="5" class="empty">这里没有文件</td></tr>';
+  $('#tbody').querySelectorAll('[data-open]').forEach(el=>el.onclick=()=>{
+    FILTER.dir=el.dataset.open;FILTER.q='';$('#q').value='';renderCrumb();render()});
+  $('#tbody').querySelectorAll('[data-url]').forEach(el=>el.onclick=async()=>{
+    try{await navigator.clipboard.writeText(location.origin+'/api/proxy?fid='+el.dataset.url);
+      toast('下载链接已复制（经本地代理，不受夸克直链时效影响）')}catch(e){toast('复制失败：'+e.message,'err')}});
+  $('#tbody').querySelectorAll('[data-rename]').forEach(el=>el.onclick=()=>doRename(el.dataset.rename,el.dataset.old));
+  $('#tbody').querySelectorAll('[data-del]').forEach(el=>el.onclick=()=>doDelete(
+    [el.dataset.del],{[el.dataset.del]:el.dataset.name+' ('+fmtSize(el.dataset.size)+')'}));
+  $('#tbody').querySelectorAll('.sel').forEach(el=>el.onchange=updSel);
+  $('#allSel').checked=false;updSel();
+}
+function selected(){return [...document.querySelectorAll('.sel:checked')].map(e=>({
+  fid:e.dataset.fid,name:e.dataset.name}))}
+function updSel(){
+  const s=selected(),n=s.length;
+  $('#btnDlSel').disabled=!n;$('#btnCopySel').disabled=!n;
+  $('#btnMoveSel').disabled=!n;$('#btnDelSel').disabled=!n;
+  $('#btnDlSel').textContent=n?`下载选中（${n}）`:'下载选中';
+  $('#btnDelSel').textContent=n?`删除选中（${n}）`:'删除选中';
+}
+
+/* ---------- 管理操作 ---------- */
+function doDelete(fids,names){
+  const list=fids.map(f=>`<div>${esc(names[f]||f)}</div>`).join('');
+  confirmBox('确认删除 '+fids.length+' 项',
+    `<div class="warnbox">⚠️ 这是<b>软删除</b>：文件会移入夸克回收站，可以恢复。<br>
+     但请确认你真的不再需要这些文件。操作会记入日志。</div>
+     <div style="font-weight:600;margin-bottom:6px">将删除：</div>
+     <div class="filelist">${list}</div>
+     <div class="tip">删除是异步任务，完成后可到「回收站」查看。</div>`,
+    async()=>{
+      const r=await post('/api/delete',{fids,names});
+      toast(`已提交删除 ${r.count} 项，任务ID：${r.task_id||'-'}`,'warn');
+      if(r.task_id){try{await post('/api/task',{task_id:r.task_id})}catch(e){}}
+      await load(false);
+    });
+}
+function doRename(fid,oldName){
+  confirmBox('重命名',
+    `<div class="field"><label>当前名称</label><div class="path">${esc(oldName)}</div></div>
+     <div class="field"><label>新名称</label><input type="text" id="newName" value="${esc(oldName)}"></div>`,
+    async()=>{
+      const v=$('#newName').value.trim();
+      if(!v||v===oldName){toast('名称未变更','err');return}
+      await post('/api/rename',{fid,new_name:v,old_name:oldName});
+      toast('重命名成功','info');await load(false);
+    },false);
+}
+function doMove(fids){
+  const dirs=DATA.filter(x=>x.dir).map(x=>
+    `<option value="${x.fid}">${esc(x.path)}</option>`).join('');
+  confirmBox('移动到文件夹',
+    `<div class="warnbox">移动 ${fids.length} 项到目标目录。操作会记入日志。</div>
+     <div class="filelist">${fids.map(f=>`<div>${esc(f.name)}</div>`).join('')}</div>
+     <div class="field"><label>目标目录</label><select id="moveTo">${dirs}</select></div>`,
+    async()=>{
+      const to=$('#moveTo').value;
+      if(!to){toast('请选择目标目录','err');return}
+      const r=await post('/api/move',{fids:fids.map(f=>f.fid),
+        names:Object.fromEntries(fids.map(f=>[f.fid,f.name])),to});
+      toast(`已提交移动 ${r.count} 项`,'warn');
+      if(r.task_id){try{await post('/api/task',{task_id:r.task_id})}catch(e){}}
+      await load(false);
+    });
+}
+async function doMkdir(){
+  confirmBox('新建文件夹',
+    `<div class="field"><label>文件夹名称</label><input type="text" id="dirName" placeholder="例如：整理归档"></div>
+     <div class="tip">将在当前目录 <b>${esc(FILTER.dir||'/（根目录）')}</b> 下创建。</div>`,
+    async()=>{
+      const name=$('#dirName').value.trim();if(!name){toast('请输入名称','err');return}
+      await post('/api/mkdir',{pdir:FILTER.dirFid||'0',name});
+      toast('创建成功','info');await load(false);
+    },false);
+}
+
+/* ---------- 回收站 / 日志 ---------- */
+$('#btnRecycle').onclick=async()=>{
+  $('#recycle').innerHTML='<div class="empty">加载中…</div>';
+  try{
+    const d=await api('/api/recycle');
+    if(!d.count){$('#recycle').innerHTML='<div class="empty">回收站是空的 ✅</div>';return}
+    $('#recycle').innerHTML=`<div class="tip" style="margin-bottom:10px">共 ${d.count} 项</div>`+
+      d.items.map((r,i)=>`<div class="dup">
+        <div class="h">${esc(r.file_name||r.name||'?')}</div>
+        <div class="row"><span>fid: ${esc(r.fid)}</span>
+        <button class="btn mini danger" data-rm="${i}">彻底删除</button></div></div>`).join('');
+    $('#recycle').querySelectorAll('[data-rm]').forEach(el=>el.onclick=()=>{
+      const rec=d.items[+el.dataset.rm];
+      confirmBox('⚠️ 彻底删除（不可恢复）',
+        `<div class="warnbox"><b>此操作永久删除，无法撤销！</b><br>
+         文件：${esc(rec.file_name||rec.name||rec.fid)}</div>
+         <div class="tip">请确认你已不再需要这个文件。</div>`,
+        async()=>{
+          await post('/api/recycle/remove',{records:[rec]});
+          toast('已彻底删除','warn');$('#btnRecycle').click();
+        });
+    });
+  }catch(e){toast('加载回收站失败：'+(e.error||e.message),'err');
+    $('#recycle').innerHTML='<div class="empty">加载失败</div>'}
+};
+$('#btnLog').onclick=async()=>{
+  $('#logbox').innerHTML='<div class="empty">加载中…</div>';
+  try{
+    const d=await api('/api/log');
+    if(!d.items.length){$('#logbox').innerHTML='<div class="empty">暂无操作记录 ✅</div>';return}
+    $('#logbox').innerHTML='<div style="max-height:300px;overflow:auto">'+
+      d.items.map(r=>`<div style="padding:7px 0;border-bottom:1px solid #f2f3f5;font-size:12px">
+        <span class="muted">${esc(r.ts)}</span>
+        <span class="tag ${r.ok?'ok':'err'}">${esc(r.action)}</span>
+        <span style="margin-left:8px">${esc(typeof r.detail==='string'?r.detail:JSON.stringify(r.detail))}</span>
+        ${r.extra&&r.extra.task_id?`<span class="muted"> · task=${esc(r.extra.task_id)}</span>`:''}
+      </div>`).join('')+'</div>';
+  }catch(e){toast('加载日志失败','err')}
+};
+
+/* ---------- 事件绑定 ---------- */
+$('#q').oninput=e=>{FILTER.q=e.target.value.trim();render()};
+$('#type').onchange=e=>{FILTER.type=e.target.value;render()};
+$('#sortSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+  $('#sortSeg').querySelectorAll('button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');FILTER.sort=b.dataset.s;render()});
+$('#allSel').onchange=e=>{document.querySelectorAll('.sel').forEach(c=>c.checked=e.target.checked);updSel()};
+$('#btnRefresh').onclick=()=>load(true);
+$('#btnMkdir').onclick=doMkdir;
+$('#btnUpload').onclick=()=>{
+  const inp=document.createElement('input');inp.type='file';inp.multiple=true;
+  inp.onchange=async()=>{
+    const files=[...inp.files];if(!files.length)return;
+    const dirs=DATA.filter(x=>x.dir).map(x=>
+      `<option value="${x.fid}">${esc(x.path)}</option>`).join('');
+    confirmBox('上传到夸克网盘',
+      `<div class="filelist">${files.map(f=>`<div>${esc(f.name)} · ${fmtSize(f.size)}</div>`).join('')}</div>
+       <div class="field"><label>目标目录</label><select id="upTo">
+       <option value="0">/（根目录）</option>${dirs}</select></div>
+       <div class="tip">当前目录：<b>${esc(FILTER.dir||'/（根目录）')}</b>。上传会占用网盘空间，受账号等级限速。</div>`,
+      async()=>{
+        const to=$('#upTo').value||'0';
+        for(const f of files){
+          toast(`上传中：${f.name}…`,'warn');
+          try{
+            const fd=new FormData();fd.append('file',f);fd.append('pdir',to);
+            const r=await fetch('/api/upload',{method:'POST',body:fd}).then(r=>r.json());
+            if(!r.ok)throw new Error(r.error||'上传失败');
+            toast(`✅ ${f.name} 上传成功（${r.mode==='instant'?'秒传':'完整上传'}）`,'info');
+          }catch(e){toast(`❌ ${f.name}：${e.message}`,'err')}
+        }
+        await load(false);
+      },false);
+  };
+  inp.click();
+};
+$('#btnDlSel').onclick=()=>{
+  const s=selected();if(!s.length)return;
+  const w=window.open('','_blank');
+  w.document.write('<h3>正在打开 '+s.length+' 个下载，浏览器可能拦截多个下载请求</h3>');
+  s.forEach(f=>{const a=w.document.createElement('a');a.href='/api/proxy?fid='+encodeURIComponent(f.fid);
+    a.textContent='下载 '+esc(f.name);a.target='_blank';w.document.body.appendChild(a);
+    w.document.body.appendChild(w.document.createElement('br'))});
+  w.document.close();
+};
+$('#btnCopySel').onclick=async()=>{
+  const s=selected(),txt=s.map(f=>location.origin+'/api/proxy?fid='+f.fid).join('\n');
+  try{await navigator.clipboard.writeText(txt);toast('已复制 '+s.length+' 条链接')}
+  catch(e){toast('复制失败：'+e.message,'err')}
+};
+$('#btnMoveSel').onclick=()=>{const s=selected();if(s.length)doMove(s)};
+$('#btnDelSel').onclick=()=>{const s=selected();if(s.length)
+  doDelete(s.map(f=>f.fid),Object.fromEntries(s.map(f=>[f.fid,f.name])))};
+$('#btnExport').onclick=()=>{
+  if(!DATA.length)return;
+  const e2=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const rows=[['路径','类型','大小(字节)','修改时间','fid']].concat(
+    DATA.map(x=>[x.path,x.dir?'目录':x.ext,x.size,fmtTime(x.mtime),x.fid]));
+  const csv='\ufeff'+rows.map(r=>r.map(e2).join(',')).join('\r\n');
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;
+  a.download='夸克网盘清单_'+new Date().toISOString().slice(0,10)+'.csv';a.click();
+  URL.revokeObjectURL(url);
+};
+
+api('/api/status').then(d=>{
+  const c=d.cookie.auth.find(x=>x.name==='__pus');
+  $('#status').textContent=c?`登录态有效 · 关键 Cookie 至 ${c.expire_str}`:'登录态已加载';
+}).catch(()=>{});
+load(false);
+</script>
+</body>
+</html>
