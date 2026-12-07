@@ -18,6 +18,7 @@ sys.path.insert(0, BASE)
 os.chdir(BASE)
 
 import quark_core as C
+import quark_login as L
 import _quark_auth as Q
 
 PORT = 8790
@@ -78,6 +79,12 @@ class Handler(BaseHTTPRequestHandler):
                 'cache_age': (int(time.time() - os.path.getmtime(C.CACHE))
                               if os.path.exists(C.CACHE) else None),
             })
+
+        if path == '/api/login/status':
+            try:
+                return self._send(200, {'ok': True, **L.current_status()})
+            except Exception as e:
+                return self._send(200, {'ok': False, 'error': str(e)})
 
         if path == '/api/scan':
             refresh = q.get('refresh', ['0'])[0] == '1'
@@ -180,6 +187,14 @@ class Handler(BaseHTTPRequestHandler):
 
         # 写操作全部在这里，前端必须二次确认才会走到这一步。
         try:
+            if path == '/api/login/import':
+                text = b.get('cookie', '')
+                try:
+                    r = L.import_login(text, verify=b.get('verify', True))
+                    return self._send(200, {'ok': True, **r})
+                except Exception as e:
+                    return self._send(200, {'ok': False, 'error': str(e)})
+
             if path == '/api/delete':
                 fids = b.get('fids', [])
                 names = b.get('names', {})

@@ -93,7 +93,10 @@
   .filelist div{padding:3px 0;word-break:break-all}
   .field{margin-bottom:14px}
   .field label{display:block;color:var(--sub);font-size:12px;margin-bottom:5px}
-  .field input,.field select{width:100%}
+  .field input,.field select,.field textarea{width:100%}
+  textarea{border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12px;
+    font-family:ui-monospace,Consolas,monospace;resize:vertical;background:var(--bg);color:var(--fg)}
+  textarea:focus{border-color:var(--accent)}
   @media(max-width:800px){.cards{grid-template-columns:repeat(2,1fr)}#q{width:100%}}
 </style>
 </head>
@@ -180,6 +183,37 @@
     <div class="panel-b" id="exts"></div>
   </div>
 
+  <div class="panel">
+    <div class="panel-h">
+      <h2>登录管理</h2>
+      <span class="tip">手机号验证码登录后导入 Cookie，无需 APP / 扫码</span>
+      <span class="sp"></span>
+      <button class="btn mini" id="btnLoginStatus">检查登录态</button>
+    </div>
+    <div class="panel-b">
+      <div id="loginStatus" class="tip">点「检查登录态」查看当前状态</div>
+      <details style="margin-top:12px">
+        <summary style="cursor:pointer;font-weight:600">如何获取 Cookie（手机号登录，无需下载 APP）</summary>
+        <ol style="line-height:1.9;margin:10px 0 0 0;padding-left:22px">
+          <li>用浏览器打开 <a href="https://pan.quark.cn" target="_blank">https://pan.quark.cn</a></li>
+          <li>点「登录」，选 <b>手机号 + 验证码</b> 方式登录（网页版原生支持）</li>
+          <li>登录成功后按 <b>F12</b> 打开开发者工具 → <b>Network</b> 标签 → 刷新页面（F5）</li>
+          <li>点任意一个发往 quark.cn 的请求 → <b>Headers</b> → 找到 <b>Cookie:</b> 一行</li>
+          <li>复制 Cookie 的<b>全部值</b>（很长，以 <code>__pus=...</code> 开头），粘贴到下方</li>
+        </ol>
+        <div class="tip" style="margin-top:8px">也可以直接复制浏览器地址栏 <code>javascript:</code> 控制台执行 <code>document.cookie</code> 的输出（可能不全，优先用 Network 方式）。</div>
+      </details>
+      <div class="field" style="margin-top:12px">
+        <label>Cookie 字符串</label>
+        <textarea id="cookieInput" rows="4" placeholder="粘贴 __pus=xxx; __puus=xxx; __uid=xxx; ..."></textarea>
+      </div>
+      <div style="margin-top:10px;display:flex;gap:10px;align-items:center">
+        <label class="tip"><input type="checkbox" id="chkVerify" checked> 导入前验证有效性</label>
+        <button class="btn" id="btnImportCookie">导入并保存</button>
+      </div>
+    </div>
+  </div>
+
   <div class="foot">
     数据来自你自己的夸克账号，通过本地后端用浏览器登录态读取；文件下载走本地代理，不上传任何数据。<br>
     限速由夸克账号等级决定，本工具不绕限速。Cookie 过期时点「刷新清单」会提示重新获取。<br>
@@ -247,7 +281,7 @@ async function load(refresh){
   }catch(e){
     if(e.expired){
       alertBox('err','❌ 登录态失效。请用 Edge 打开 <code>pan.quark.cn</code> 确认已登录，'+
-        '然后重新抓 Cookie（见 README.md），再点「刷新清单」。');
+        '然后重新抓 Cookie（见「夸克工具使用说明.md」），再点「刷新清单」。');
     }else alertBox('err','读取失败：'+esc(e.error||e.message||e)+
       (DATA.length?'（已保留上次数据）':'')+'。可点「刷新清单」重试。');
     $('#status').textContent=DATA.length?`${DATA.length} 项 · 缓存`:'读取失败';
@@ -405,6 +439,42 @@ async function doMkdir(){
 }
 
 /* ---------- 回收站 / 日志 ---------- */
+$('#btnLoginStatus').onclick=async()=>{
+  const box=$('#loginStatus');box.textContent='检查中…';
+  try{
+    const d=await api('/api/login/status');
+    if(d.ok){
+      const auth=(d.auth||[]).map(x=>`${x.name}: ${x.expire_str}`).join(' · ');
+      box.innerHTML=`<b style="color:var(--ok)">✅ 登录态有效</b> · Cookie ${d.count} 个<br>
+        <span class="tip">${esc(auth||'无关键字段')}${d.missing&&d.missing.length?' · 缺少: '+esc(d.missing.join(',')):''}</span>`;
+    }else{
+      box.innerHTML=`<b style="color:var(--danger)">❌ 登录态无效</b> · ${esc(d.error||d.detail?.message||'')}
+        <br><span class="tip">请按下方步骤用手机号登录后导入 Cookie</span>`;
+    }
+  }catch(e){box.textContent='检查失败：'+(e.error||e.message)}
+};
+$('#btnImportCookie').onclick=async()=>{
+  const text=$('#cookieInput').value.trim();
+  if(!text){toast('请先粘贴 Cookie','err');return}
+  confirmBox('导入登录 Cookie',
+    `<div class="warnbox">将用你粘贴的 Cookie 替换当前登录态${$('#chkVerify').checked?'，并先验证有效性':''}。请确认来源是你自己的账号。</div>
+     <div class="tip">长度：${text.length} 字符</div>`,
+    async()=>{
+      try{
+        const r=await post('/api/login/import',{cookie:text,verify:$('#chkVerify').checked});
+        if(!r.ok){
+          toast('导入失败：'+(r.error||''),'err');
+          if(r.detail) $('#loginStatus').textContent=JSON.stringify(r.detail);
+          return;
+        }
+        toast(`✅ Cookie 导入成功（${r.count} 个）`,'info');
+        $('#cookieInput').value='';
+        $('#btnLoginStatus').click();
+        await load(false);
+      }catch(e){toast('导入失败：'+(e.error||e.message||e),'err')}
+    },false);
+};
+
 $('#btnRecycle').onclick=async()=>{
   $('#recycle').innerHTML='<div class="empty">加载中…</div>';
   try{

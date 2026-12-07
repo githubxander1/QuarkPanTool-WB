@@ -17,6 +17,7 @@
 | 回收站 | 查看、彻底删除（不可恢复） |
 | 上传 | 阿里云 OSS 五步分片上传，支持秒传检测 |
 | 审计日志 | 所有写操作记入 `manage_log.jsonl`，网页可查 |
+| 登录管理 | 检查登录态、导入手机号登录后的 Cookie（无需 APP / 扫码 / CDP） |
 
 所有写操作都需要**二次确认**弹窗，显示完整文件名和大小。
 
@@ -40,7 +41,18 @@ python _cdp_cookies2.py
 
 看到 `SAVED` 即成功。Cookie 会保存到 `_probe_out/quark_cookies.json`（**已在 .gitignore 中排除，不会入库**）。
 
-### 2. 启动工具
+### 2. 登录（手机号验证码，无需 APP）
+
+网页底部「登录管理」面板支持直接导入 Cookie，不装客户端、不扫码、不用 CDP：
+
+1. 浏览器打开 <https://pan.quark.cn> → 登录 → 选**手机号 + 验证码**
+2. 登录成功后按 **F12** → Network → 刷新页面
+3. 点任意 quark.cn 请求 → Headers → 复制 **Cookie:** 后的完整值
+4. 粘到网页文本框 → 「导入并保存」（会先实际调 API 验证，通过才替换）
+
+也支持 CDP 抓取的 JSON 数组格式，或 `curl -H "cookie:..."` 里的值。
+
+### 3. 启动工具
 
 ```bash
 python quark_web.py
@@ -56,7 +68,8 @@ QuarkPanTool-WB/
 ├── quark_web.html        # 网页界面（前端，零依赖单页）
 ├── quark_core.py         # 核心：扫描/下载/管理/上传，全盘审计日志
 ├── _quark_auth.py        # 带 Cookie 的 API 会话（占位 PWD，需按需填）
-├── _cdp_cookies2.py      # 从本地浏览器 CDP 会话提取 Cookie
+├── _cdp_cookies2.py      # 从本地浏览器 CDP 会话提取 Cookie（可选）
+├── quark_login.py        # 登录态管理：Cookie 解析/验证/原子保存
 └── README.md
 ```
 
@@ -67,7 +80,8 @@ QuarkPanTool-WB/
 - **系统创建文件夹不可移入**：如「我的备份」，夸克返回 `23027`，属服务端限制。
 - **彻底删除不可恢复**：回收站内的「彻底删除」是永久操作，请确认清楚。
 - **回收站恢复接口未接入**：开源实现里没有公开参数，需要在网页端实际点一次「还原」后抓包补充。
-- **Cookie 有效期约一周**：`__pugs` 最先过期，建议每周重新抓一次。页面会提示登录态失效。
+- **Cookie 有效期约一周**：`__pugs` 最先过期，建议每周重新登录导入一次。页面会提示登录态失效。
+- **手机号直登 API 不可行**：走私有加密协议（设备指纹 + 动态签名），`uop.quark.cn/cas/ajax/sendSmsCode` 是空壳端点。所以采用「网页手机号登录 + 导入 Cookie」的半自动方式，零依赖且最稳。
 - **CDP 端口**：Chrome/Edge 用 `9222`；其他浏览器（如 Tabbit）可能是 `9223`，按实际改 `_cdp_cookies2.py` 里的端口。
 
 ## 接口说明（供二次开发）
