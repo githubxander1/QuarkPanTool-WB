@@ -280,6 +280,133 @@ def query_task(task_id, timeout=30):
 
 
 # ---------------------------------------------------------------------------
+# 分享管理（能力移植自 QuarkManager MIT 项目，接口参数经实测校正）
+#   create_share : POST share        -> 轮询 task -> POST share/password 取详情
+#   list_shares  : GET  share/mypage/detail
+#   delete_share : POST share/delete  （注意：必须传 share_ids 数组，
+#                  传单个 share_id 接口返回 ok 但实际不删除 —— 上游实现的 bug）
+# ---------------------------------------------------------------------------
+
+def create_share(fids, title='', expire_days=0, password=''):
+    """创建分享链接。返回 {share_url, share_id, pwd_id, passcode}。
+
+    fids       : 文件 id 列表（可含目录）
+    title      : 分享标题，空则用第一个文件名
+    expire_days: 有效天数，0 = 永久
+    password   : 提取码，空 = 无提取码
+    """
+    if not fids:
+        raise ValueError('fids 不能为空')
+    title = (title or '').strip()
+    payload = {
+        'fid_list': list(fids),
+        'title': title,
+        'url_type': 2 if password else 1,   # 1=公开链接, 2=私密链接
+        'expired_type': 1 if not expire_days else 2,
+    }
+    if expire_days:
+        payload['expired_at'] = int((time.time() + expire_days * 86400) * 1000)
+    if password:
+        # 夸克要求提取码恰好 4 位（数字或字母），否则报 41000 提取码不符合规范
+        if len(password) != 4:
+            raise ValueError('提取码必须是 4 位数字或字母')
+        payload['passcode'] = password
+
+    d = _post_api('share', payload, action='create_share',
+                  detail={'fids': fids, 'title': title,
+                          'expire_days': expire_days, 'has_pwd': bool(password)})
+    task_id = (d.get('data') or {}).get('task_id')
+    if not task_id:
+        raise RuntimeError('创建分享未返回 task_id')
+
+    # 轮询任务直到完成，拿到 share_id
+    share_id = None
+    start = time.time()
+    retry = 0
+    while time.time() - start < 30:
+        url = (Q.HOST + f'task?pr=ucpro&fr=pc&uc_param_str=&task_id={task_id}'
+               f'&retry_index={retry}')
+        s, b = Q.get(url)
+        tdata = (json.loads(b).get('data') or {})
+        if tdata.get('status') == 2:
+            share_id = tdata.get('share_id')
+            break
+        if tdata.get('status') == 3:
+            raise RuntimeError('创建分享失败: ' + str(tdata.get('message')))
+        retry += 1
+        time.sleep(0.6)
+    if not share_id:
+        raise RuntimeError('创建分享超时')
+
+    info = get_share_detail(share_id)
+    info['task_id'] = task_id
+    return info
+
+
+def get_share_detail(share_id):
+    """按 share_id 取分享详情（含 share_url / pwd_id）。"""
+    d = _post_api('share/password', {'share_id': share_id},
+                  action='get_share_detail', detail={'share_id': share_id})
+    data = d.get('data') or {}
+    return {
+        'share_id': share_id,
+        'share_url': data.get('share_url'),
+        'pwd_id': data.get('pwd_id'),
+        'title': data.get('title'),
+        'url_type': data.get('url_type'),
+        'expired_type': data.get('expired_type'),
+        'expired_at': data.get('expired_at'),
+        'file_num': data.get('file_num'),
+        'size': data.get('size'),
+    }
+
+
+def list_shares(page=1, size=50):
+    """我的分享列表。"""
+    url = (Q.HOST + 'share/mypage/detail?pr=ucpro&fr=pc'
+           f'&_page={page}&_size={size}&_order_field=created_at'
+           '&_order_type=desc&_fetch_total=1&_fetch_notify_follow=1')
+    s, b = Q.get(url)
+    d = json.loads(b)
+    if d.get('code') != 0:
+        raise RuntimeError(f"share/mypage/detail {d.get('code')}: {d.get('message')}")
+    data = d.get('data') or {}
+    lst = data.get('list') or []
+    out = []
+    for it in lst:
+        out.append({
+            'share_id': it.get('share_id'),
+            'pwd_id': it.get('pwd_id'),
+            'share_url': it.get('share_url'),
+            'title': it.get('title'),
+            'url_type': it.get('url_type'),
+            'expired_type': it.get('expired_type'),
+            'expired_at': it.get('expired_at'),
+            'file_num': it.get('file_num'),
+            'created_at': it.get('created_at'),
+            'expired_left': it.get('expired_left'),
+            'click_pv': it.get('click_pv'),
+            'save_pv': it.get('save_pv'),
+            'download_pv': it.get('download_pv'),
+            'status': it.get('status'),
+            'first_file': (it.get('first_file') or {}).get('file_name'),
+        })
+    return out
+
+
+def delete_share(share_ids):
+    """删除分享。注意必须传 share_ids 数组——传单个 share_id 会静默失败。"""
+    if not share_ids:
+        raise ValueError('share_ids 不能为空')
+    if isinstance(share_ids, str):
+        share_ids = [share_ids]
+    _post_api('share/delete', {'share_ids': list(share_ids)},
+              action='delete_share', detail={'share_ids': list(share_ids)})
+    return {'ok': True, 'count': len(share_ids)}
+
+
+
+# ---------------------------------------------------------------------------
 # 上传（阿里云 OSS 分片上传，5 步：pre -> hash -> part* -> commit -> finish）
 # 参考 OpenList drivers/quark_uc/{driver.go,util.go}
 # 所有写操作统一写审计日志；本模块只提供能力，不主动调用。

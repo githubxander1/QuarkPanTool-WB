@@ -77,6 +77,8 @@
   .tag{display:inline-block;padding:1px 7px;border-radius:4px;font-size:11px;margin-left:6px}
   .tag.ok{background:#e8ffea;color:var(--ok)}
   .tag.err{background:var(--danger-soft);color:var(--danger)}
+  .tag.mut{background:#f2f3f5;color:var(--muted)}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
   /* 模态框 */
   .mask{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;
         align-items:center;justify-content:center;z-index:100;padding:20px}
@@ -144,6 +146,7 @@
       <div class="rowbtns" style="margin-top:12px">
         <button class="btn" id="btnDlSel" disabled>下载选中</button>
         <button class="btn" id="btnCopySel" disabled>复制选中链接</button>
+        <button class="btn" id="btnShareSel" disabled>分享选中…</button>
         <button class="btn danger" id="btnMoveSel" disabled>移动到…</button>
         <button class="btn danger" id="btnDelSel" disabled>删除选中</button>
       </div>
@@ -158,6 +161,16 @@
       <button class="btn mini" id="btnRecycle">查看回收站</button>
     </div>
     <div class="panel-b" id="recycle"><div class="empty">点「查看回收站」加载</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-h">
+      <h2>我的分享</h2>
+      <span class="tip">创建带提取码/有效期的分享链接，可随时撤销</span>
+      <span class="sp"></span>
+      <button class="btn mini" id="btnShares">查看分享</button>
+    </div>
+    <div class="panel-b" id="sharebox"><div class="empty">点「查看分享」加载</div></div>
   </div>
 
   <div class="panel">
@@ -351,7 +364,7 @@ function render(){
   $('#tbody').innerHTML=a.length?a.map(x=>{
     const isd=x.dir;
     return `<tr>
-      <td>${isd?'':`<input type="checkbox" class="sel" data-fid="${x.fid}" data-name="${esc(x.name)}">`}</td>
+      <td><input type="checkbox" class="sel" data-fid="${x.fid}" data-name="${esc(x.name)}"></td>
       <td><div class="name">${isd?'📁 ':'📄 '}${isd?`<a style="cursor:pointer;color:var(--accent)" data-open="${esc(x.path)}">${esc(x.name)}</a>`:esc(x.name)}</div>
           ${isd?'':`<div class="path">${esc(x.path)}</div>`}</td>
       <td class="num">${isd?'<span class="muted">—</span>':fmtSize(x.size)}</td>
@@ -359,6 +372,7 @@ function render(){
       <td><div class="rowbtns">
         ${isd?'':`<a class="btn mini" href="/api/proxy?fid=${encodeURIComponent(x.fid)}" target="_blank">下载</a>
         <button class="btn mini" data-url="${x.fid}">链接</button>`}
+        <button class="btn mini" data-share="${x.fid}" data-name="${esc(x.name)}">分享</button>
         <button class="btn mini" data-rename="${x.fid}" data-old="${esc(x.name)}">重命名</button>
         <button class="btn mini danger" data-del="${x.fid}" data-name="${esc(x.name)}" data-size="${x.size}">删除</button>
       </div></td></tr>`}).join(''):'<tr><td colspan="5" class="empty">这里没有文件</td></tr>';
@@ -367,6 +381,8 @@ function render(){
   $('#tbody').querySelectorAll('[data-url]').forEach(el=>el.onclick=async()=>{
     try{await navigator.clipboard.writeText(location.origin+'/api/proxy?fid='+el.dataset.url);
       toast('下载链接已复制（经本地代理，不受夸克直链时效影响）')}catch(e){toast('复制失败：'+e.message,'err')}});
+  $('#tbody').querySelectorAll('[data-share]').forEach(el=>el.onclick=()=>
+    doShare([el.dataset.share],[el.dataset.name]));
   $('#tbody').querySelectorAll('[data-rename]').forEach(el=>el.onclick=()=>doRename(el.dataset.rename,el.dataset.old));
   $('#tbody').querySelectorAll('[data-del]').forEach(el=>el.onclick=()=>doDelete(
     [el.dataset.del],{[el.dataset.del]:el.dataset.name+' ('+fmtSize(el.dataset.size)+')'}));
@@ -379,8 +395,10 @@ function updSel(){
   const s=selected(),n=s.length;
   $('#btnDlSel').disabled=!n;$('#btnCopySel').disabled=!n;
   $('#btnMoveSel').disabled=!n;$('#btnDelSel').disabled=!n;
+  $('#btnShareSel').disabled=!n;
   $('#btnDlSel').textContent=n?`下载选中（${n}）`:'下载选中';
   $('#btnDelSel').textContent=n?`删除选中（${n}）`:'删除选中';
+  $('#btnShareSel').textContent=n?`分享选中（${n}）`:'分享选中…';
 }
 
 /* ---------- 管理操作 ---------- */
@@ -437,6 +455,66 @@ async function doMkdir(){
       toast('创建成功','info');await load(false);
     },false);
 }
+
+/* ---------- 分享管理 ---------- */
+async function doShare(fids,names){
+  const list=names&&names.length?names:['所选文件'];
+  confirmBox('创建分享链接',
+    `<div class="field"><label>分享标题（可留空）</label><input type="text" id="shTitle" placeholder="默认使用文件名"></div>
+     <div class="field"><label>提取码（可留空，留空 = 公开链接）</label><input type="text" id="shPwd" placeholder="4 位数字或字母，例如：WB88"></div>
+     <div class="field"><label>有效期</label><select id="shExp">
+       <option value="0">永久有效</option><option value="1">1 天</option><option value="7">7 天</option>
+       <option value="30">30 天</option><option value="365">1 年</option></select></div>
+     <div class="tip">将分享 ${list.length} 项：${esc(list.slice(0,5).join('、'))}${list.length>5?' 等':''}</div>`,
+    async()=>{
+      const title=$('#shTitle').value.trim(), pwd=$('#shPwd').value.trim();
+      const exp=parseInt($('#shExp').value,10)||0;
+      if(pwd && !/^[0-9a-zA-Z]{4}$/.test(pwd)){toast('提取码必须是 4 位数字或字母','err');return}
+      try{
+        const r=await post('/api/share/create',{fids,title,password:pwd,expire_days:exp});
+        const url=r.share_url||'';
+        confirmBox('✅ 分享创建成功',
+          `<div class="field"><label>分享链接</label>
+             <input type="text" id="shOut" value="${esc(url)}" readonly onclick="this.select()"></div>
+           ${pwd?`<div class="tip">提取码：<b>${esc(pwd)}</b></div>`:''}
+           <div class="tip">${esc(title||'未命名')} · ${exp?exp+' 天后过期':'永久有效'}</div>`,
+          async()=>{try{await navigator.clipboard.writeText(url);toast('链接已复制','info')}catch(e){toast('请手动复制','warn')}},
+          false);
+      }catch(e){toast('创建失败：'+(e.error||e.message||e),'err')}
+    },false);
+}
+$('#btnShareSel').onclick=()=>{
+  const s=selected();if(!s.length)return;
+  doShare(s.map(x=>x.fid),s.map(x=>x.name));
+};
+$('#btnShares').onclick=async()=>{
+  const box=$('#sharebox');box.innerHTML='<div class="empty">加载中…</div>';
+  try{
+    const d=await api('/api/shares');
+    if(!d.items.length){box.innerHTML='<div class="empty">还没有分享</div>';return}
+    box.innerHTML=`<table><thead><tr><th>标题</th><th>链接</th><th style="width:150px">状态</th><th style="width:110px"></th></tr></thead><tbody>`+
+      d.items.map(s=>`<tr>
+        <td>${esc(s.title||'(未命名)')}<div class="tip">${s.file_num||0} 个文件${s.url_type===2?' · 需提取码':''}</div></td>
+        <td><a href="${esc(s.share_url)}" target="_blank" rel="noopener" class="mono" style="font-size:12px">${esc(s.share_url)}</a></td>
+        <td><span class="tag mut">${s.expired_type===1?'永久':(s.expired_left||'限期')}</span>
+            <div class="tip">${s.click_pv||0} 次浏览 · ${s.download_pv||0} 次下载</div></td>
+        <td><button class="btn mini danger" data-delshare="${esc(s.share_id)}">撤销</button></td>
+      </tr>`).join('')+'</tbody></table>';
+    box.querySelectorAll('[data-delshare]').forEach(b=>{
+      b.onclick=()=>{
+        const id=b.dataset.delshare;
+        const item=d.items.find(x=>x.share_id===id);
+        confirmBox('撤销分享',
+          `<div class="warnbox">撤销后该链接立即失效，已获取链接的人将无法下载。</div>
+           <div class="tip">${esc(item?.title||'')}</div>`,
+          async()=>{
+            await post('/api/share/delete',{share_ids:[id]});
+            toast('已撤销','info');$('#btnShares').click();
+          });
+      };
+    });
+  }catch(e){box.innerHTML=`<div class="empty">加载失败：${esc(e.error||e.message||e)}</div>`}
+};
 
 /* ---------- 回收站 / 日志 ---------- */
 $('#btnLoginStatus').onclick=async()=>{

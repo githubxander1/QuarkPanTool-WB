@@ -115,6 +115,15 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._json_err(e)
 
+        if path == '/api/shares':
+            try:
+                page = int(q.get('page', ['1'])[0])
+                size = int(q.get('size', ['50'])[0])
+                lst = C.list_shares(page, size)
+                return self._send(200, {'ok': True, 'items': lst, 'count': len(lst)})
+            except Exception as e:
+                return self._json_err(e)
+
         if path == '/api/download':
             fid = q.get('fid', [''])[0]
             if not fid:
@@ -220,6 +229,16 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == '/api/task':
                 r = C.query_task(b.get('task_id', ''))
+                return self._send(200, {'ok': True, **r})
+
+            if path == '/api/share/create':
+                r = C.create_share(b.get('fids', []), b.get('title', ''),
+                                   int(b.get('expire_days') or 0),
+                                   b.get('password', ''))
+                return self._send(200, {'ok': True, **r})
+
+            if path == '/api/share/delete':
+                r = C.delete_share(b.get('share_ids', []))
                 return self._send(200, {'ok': True, **r})
 
             if path == '/api/upload':
